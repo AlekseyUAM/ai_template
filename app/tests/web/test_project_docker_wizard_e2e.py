@@ -1,8 +1,8 @@
-"""E2E: docker-проект из tmp/project_docker.md через мастер /project-wizard.
+"""E2E: docker-проект из tmp/project_docker.env через мастер /project-wizard.
 
 Запуск (нужны живой AgentMon с доступом к Docker, установленный Chromium и
-образ ai1c-agent:<версия>; если образа нет — тест передаст ПутьКДистрибутиву
-из файла, и образ соберётся при создании):
+образ ai1c-agent:<версия>; если образа нет — тест передаст
+PLATFORM_DISTR_PATH из файла, и образ соберётся при создании):
 
     AGENTMON_E2E=1 .venv/bin/python -m pytest \\
         app/tests/web/test_project_docker_wizard_e2e.py -m e2e -q
@@ -13,7 +13,7 @@
 - «Каталог проекта» мастера — путь ВНУТРИ контейнера, а не на хосте. Бэкенд
   монтирует именованный том в /workspace и запускает агента там, поэтому
   тест использует /workspace (значение по умолчанию мастера/бэкенда), а не
-  хостовый КаталогПроекта из файла.
+  хостовый PROJECT_DIR из файла.
 - Путь к платформе внутри образа — /opt/1cv8/current; каталог лицензий
   (/var/1C/licenses) мастер подставляет из /api/env/projects/requirements.
 - Создание настоящее; контейнер и тома проекта остаются после успеха. При
@@ -21,7 +21,7 @@
   вручную (docker rm/volume rm).
 
 Проверяется:
-1. tmp/project_docker.md парсится в поля мастера (версия, дистрибутив, БД,
+1. tmp/project_docker.env парсится в поля мастера (версия, дистрибутив, БД,
    MCP по именам, code index, выгрузки); прочие параметры — по умолчанию.
 2. Мастер в режиме Docker: check-image, поля дистрибутива/лицензий, пути
    code index (/workspace/src/cf, /code-index); тело POST /create/stream
@@ -59,7 +59,7 @@ from agentmon.backends.docker import (  # noqa: E402
 from agentmon.env.project_checks import infer_db_kind  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
-PROJECT_MD = ROOT / "tmp" / "project_docker.md"
+PROJECT_ENV = ROOT / "tmp" / "project_docker.env"
 BASE_URL = os.environ.get("AGENTMON_URL", "http://127.0.0.1:8765").rstrip("/")
 TIMEOUT_MS = 15000
 CREATE_TIMEOUT = float(os.environ.get("AGENTMON_E2E_CREATE_TIMEOUT", "1800"))
@@ -112,7 +112,7 @@ def _ui_url(path: str) -> str:
     return BASE_URL + path + sep + "token=" + quote(token)
 
 
-# ── разбор tmp/project_docker.md ─────────────────────────────────────────────
+# ── разбор tmp/project_docker.env ────────────────────────────────────────────
 
 _BACKEND_ALIASES = {
     "локально": "local",
@@ -122,9 +122,10 @@ _BACKEND_ALIASES = {
     "в docker-контейнере": "docker",
     "docker": "docker",
 }
-_REQUIRED_KEYS = ("Бэкенд", "ИмяПроекта", "КаталогПроекта", "Идентификатор",
-                  "Email", "ПутьКДистрибутиву", "ВерсияПлатформы",
-                  "СтрокаПодключения", "Пользователь")
+_REQUIRED_KEYS = ("PROJECT_BACKEND", "PROJECT_NAME", "PROJECT_DIR",
+                  "PROJECT_IDENTIFIER", "PROJECT_EMAIL",
+                  "PLATFORM_DISTR_PATH", "PLATFORM_VERSION",
+                  "DB_CONNECTION", "DB_USER")
 
 
 def _yes(value: str) -> bool:
@@ -135,13 +136,16 @@ def _split_list(value: str) -> list[str]:
     return [part.strip() for part in value.split(",") if part.strip()]
 
 
-def parse_project_md(path: Path) -> dict:
-    """Поля мастера из файла вида `Ключ=Значение` (backend — docker)."""
+def parse_project_env(path: Path) -> dict:
+    """Поля мастера из .env-файла вида `KEY=value` (backend — docker)."""
     assert path.is_file(), f"нет файла с данными проекта: {path}"
     text = path.read_text(encoding="utf-8")
 
     fields: dict[str, str] = {}
-    for line in text.splitlines():
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
         key, sep, value = line.partition("=")
         if sep:
             fields[key.strip()] = value.strip()
@@ -149,8 +153,8 @@ def parse_project_md(path: Path) -> dict:
     missing = [key for key in _REQUIRED_KEYS if not fields.get(key)]
     assert not missing, f"в {path} не заданы обязательные поля: {missing}"
 
-    backend = _BACKEND_ALIASES.get(fields["Бэкенд"].strip().lower())
-    assert backend, (f"неизвестный бэкенд {fields['Бэкенд']!r}; "
+    backend = _BACKEND_ALIASES.get(fields["PROJECT_BACKEND"].strip().lower())
+    assert backend, (f"неизвестный бэкенд {fields['PROJECT_BACKEND']!r}; "
                      f"ожидается один из {sorted(_BACKEND_ALIASES)}")
 
     name_override = (os.environ.get("AGENTMON_E2E_PROJECT_NAME") or "").strip()
@@ -165,22 +169,22 @@ def parse_project_md(path: Path) -> dict:
 
     return {
         "backend": backend,
-        "name": name_override or fields["ИмяПроекта"],
+        "name": name_override or fields["PROJECT_NAME"],
         # Мастер для docker ждёт путь в контейнере: том проекта — /workspace.
         "path": path_override or DEFAULT_WORKDIR,
-        "identifier": fields["Идентификатор"],
-        "email": fields["Email"],
+        "identifier": fields["PROJECT_IDENTIFIER"],
+        "email": fields["PROJECT_EMAIL"],
         "platform_dir": DEFAULT_PLATFORM_DIR,
-        "platform_version": fields["ВерсияПлатформы"],
-        "distr_path": fields["ПутьКДистрибутиву"],
-        "db_connection": fields["СтрокаПодключения"],
-        "db_user": fields["Пользователь"],
-        "db_password": fields.get("Пароль", ""),
-        "db_dir": (fields.get("КаталогБД") or "").strip(),
-        "code_index": _yes(fields.get("code_index", "")),
-        "mcp_names": _split_list(fields.get("MCP", "")),
-        "dump_cf": _yes(fields.get("ВыгрузитьCF", "")),
-        "dump_cfe": _yes(fields.get("ВыгрузитьCFE", "")),
+        "platform_version": fields["PLATFORM_VERSION"],
+        "distr_path": fields["PLATFORM_DISTR_PATH"],
+        "db_connection": fields["DB_CONNECTION"],
+        "db_user": fields["DB_USER"],
+        "db_password": fields.get("DB_PASSWORD", ""),
+        "db_dir": (fields.get("DB_FOLDER") or "").strip(),
+        "code_index": _yes(fields.get("CODE_INDEX", "")),
+        "mcp_names": _split_list(fields.get("MCP_NAMES", "")),
+        "dump_cf": _yes(fields.get("DUMP_CF", "")),
+        "dump_cfe": _yes(fields.get("DUMP_CFE", "")),
     }
 
 
@@ -607,10 +611,11 @@ def _assert_container_files(spec: dict, cards: list[dict],
 # ── тест ──────────────────────────────────────────────────────────────────────
 
 
-def test_docker_project_from_md_via_wizard(api: Api, page) -> None:
-    spec = parse_project_md(PROJECT_MD)
+def test_docker_project_from_env_via_wizard(api: Api, page) -> None:
+    spec = parse_project_env(PROJECT_ENV)
     assert spec["backend"] == "docker", (
-        f"docker-тест рассчитан на Бэкенд=Docker, в файле: {spec['backend']}")
+        "docker-тест рассчитан на PROJECT_BACKEND=docker, "
+        f"в файле: {spec['backend']}")
     spec["license_dir"] = (
         api.get("/api/env/projects/requirements").get("license_dir") or "")
 

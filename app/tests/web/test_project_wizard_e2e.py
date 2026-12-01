@@ -1,4 +1,4 @@
-"""E2E: создание проекта из tmp/project.md через мастер /project-wizard.
+"""E2E: создание проекта из tmp/project.env через мастер /project-wizard.
 
 Запуск (нужны живой AgentMon, установленный Chromium и работоспособная
 платформа 1С — мастер реально выполняет установку окружения):
@@ -19,7 +19,7 @@
 (каталог должен быть пустым).
 
 Проверяется:
-1. tmp/project.md парсится в поля мастера (бэкенд, пути, БД, MCP по именам,
+1. tmp/project.env парсится в поля мастера (бэкенд, пути, БД, MCP по именам,
    code index, галочки выгрузок); прочие параметры остаются по умолчанию.
 2. Тело POST /api/env/projects/create/stream, которое собирает мастер, совпадает
    с данными файла; пути code index предзаполняются от каталога проекта.
@@ -49,7 +49,7 @@ sync_api = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
-PROJECT_MD = ROOT / "tmp" / "project.md"
+PROJECT_ENV = ROOT / "tmp" / "project.env"
 BASE_URL = os.environ.get("AGENTMON_URL", "http://127.0.0.1:8765").rstrip("/")
 TIMEOUT_MS = 15000
 CREATE_TIMEOUT = float(os.environ.get("AGENTMON_E2E_CREATE_TIMEOUT", "1800"))
@@ -102,7 +102,7 @@ def _ui_url(path: str) -> str:
     return BASE_URL + path + sep + "token=" + quote(token)
 
 
-# ── разбор tmp/project.md ─────────────────────────────────────────────────────
+# ── разбор tmp/project.env ────────────────────────────────────────────────────
 
 _BACKEND_ALIASES = {
     "локально": "local",
@@ -112,9 +112,9 @@ _BACKEND_ALIASES = {
     "в docker-контейнере": "docker",
     "docker": "docker",
 }
-_REQUIRED_KEYS = ("Бэкенд", "ИмяПроекта", "КаталогПроекта", "Идентификатор",
-                  "Email", "ПутьКПлатформе", "ВерсияПлатформы",
-                  "СтрокаПодключения", "Пользователь")
+_REQUIRED_KEYS = ("PROJECT_BACKEND", "PROJECT_NAME", "PROJECT_DIR",
+                  "PROJECT_IDENTIFIER", "PROJECT_EMAIL", "PLATFORM_PATH",
+                  "PLATFORM_VERSION", "DB_CONNECTION", "DB_USER")
 
 
 def _yes(value: str) -> bool:
@@ -125,13 +125,16 @@ def _split_list(value: str) -> list[str]:
     return [part.strip() for part in value.split(",") if part.strip()]
 
 
-def parse_project_md(path: Path) -> dict:
-    """Поля мастера из файла вида `Ключ=Значение`."""
+def parse_project_env(path: Path) -> dict:
+    """Поля мастера из .env-файла вида `KEY=value`."""
     assert path.is_file(), f"нет файла с данными проекта: {path}"
     text = path.read_text(encoding="utf-8")
 
     fields: dict[str, str] = {}
-    for line in text.splitlines():
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
         key, sep, value = line.partition("=")
         if sep:
             fields[key.strip()] = value.strip()
@@ -139,8 +142,8 @@ def parse_project_md(path: Path) -> dict:
     missing = [key for key in _REQUIRED_KEYS if not fields.get(key)]
     assert not missing, f"в {path} не заданы обязательные поля: {missing}"
 
-    backend = _BACKEND_ALIASES.get(fields["Бэкенд"].strip().lower())
-    assert backend, (f"неизвестный бэкенд {fields['Бэкенд']!r}; "
+    backend = _BACKEND_ALIASES.get(fields["PROJECT_BACKEND"].strip().lower())
+    assert backend, (f"неизвестный бэкенд {fields['PROJECT_BACKEND']!r}; "
                      f"ожидается один из {sorted(_BACKEND_ALIASES)}")
 
     name_override = (os.environ.get("AGENTMON_E2E_PROJECT_NAME") or "").strip()
@@ -151,19 +154,19 @@ def parse_project_md(path: Path) -> dict:
 
     return {
         "backend": backend,
-        "name": name_override or fields["ИмяПроекта"],
-        "path": path_override or fields["КаталогПроекта"],
-        "identifier": fields["Идентификатор"],
-        "email": fields["Email"],
-        "platform_dir": fields["ПутьКПлатформе"],
-        "platform_version": fields["ВерсияПлатформы"],
-        "db_connection": fields["СтрокаПодключения"],
-        "db_user": fields["Пользователь"],
-        "db_password": fields.get("Пароль", ""),
-        "code_index": _yes(fields.get("code_index", "")),
-        "mcp_names": _split_list(fields.get("MCP", "")),
-        "dump_cf": _yes(fields.get("ВыгрузитьCF", "")),
-        "dump_cfe": _yes(fields.get("ВыгрузитьCFE", "")),
+        "name": name_override or fields["PROJECT_NAME"],
+        "path": path_override or fields["PROJECT_DIR"],
+        "identifier": fields["PROJECT_IDENTIFIER"],
+        "email": fields["PROJECT_EMAIL"],
+        "platform_dir": fields["PLATFORM_PATH"],
+        "platform_version": fields["PLATFORM_VERSION"],
+        "db_connection": fields["DB_CONNECTION"],
+        "db_user": fields["DB_USER"],
+        "db_password": fields.get("DB_PASSWORD", ""),
+        "code_index": _yes(fields.get("CODE_INDEX", "")),
+        "mcp_names": _split_list(fields.get("MCP_NAMES", "")),
+        "dump_cf": _yes(fields.get("DUMP_CF", "")),
+        "dump_cfe": _yes(fields.get("DUMP_CFE", "")),
     }
 
 
@@ -476,10 +479,11 @@ def _assert_project_files(spec: dict, cards: list[dict],
 # ── тест ──────────────────────────────────────────────────────────────────────
 
 
-def test_project_from_md_via_wizard(api: Api, page) -> None:
-    spec = parse_project_md(PROJECT_MD)
+def test_project_from_env_via_wizard(api: Api, page) -> None:
+    spec = parse_project_env(PROJECT_ENV)
     assert spec["backend"] == "local", (
-        f"мастер-тест рассчитан на Бэкенд=Локально, в файле: {spec['backend']}")
+        "мастер-тест рассчитан на PROJECT_BACKEND=local, "
+        f"в файле: {spec['backend']}")
 
     existing = _existing_project(api, spec)
     if existing is not None:
