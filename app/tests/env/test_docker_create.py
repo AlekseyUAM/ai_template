@@ -344,3 +344,71 @@ def test_docker_create_attaches_code_index(tmp_path, monkeypatch):
     assert r.status_code == 200, r.text
     assert seen["resolve"], "resolve_card не вызван"
     assert seen["wait"], "wait_ready не вызван"
+
+
+# ─── db_dir: каталог файловой ИБ на хосте ────────────────────────────────────
+
+def _docker_body(tmp_path, name, **extra):
+    return {
+        "name": name,
+        "path": "/workspace",
+        "identifier": "dev001",
+        "email": "dev@example.com",
+        "platform_version": "8.3.25",
+        "db_kind": "file",
+        "db_connection": "File=/db",
+        "web_publication": "",
+        "mcp_ids": [],
+        "agents": [],
+        "backend": "docker",
+        "conn": {"image": "ai1c-agent:latest"},
+        **extra,
+    }
+
+
+def _client_with_recording(tmp_path):
+    rec = RecordingProvisioner()
+    backends = BackendRegistry(
+        "claude", docker_factory=lambda project: SimpleNamespace(provisioner=rec))
+    client, registry, store = make_client(
+        tmp_path, SimpleNamespace(backends=backends))
+    return client, registry, rec
+
+
+def test_db_dir_missing_rejected_for_local_docker_host(tmp_path):
+    client, _, _ = _client_with_recording(tmp_path)
+    missing = str(tmp_path / "no-such-base")
+    r = client.post("/api/env/projects/create",
+                    json=_docker_body(tmp_path, "dockerproject3", db_dir=missing))
+    assert r.status_code == 400
+    assert "каталог БД не найден" in r.json()["detail"]
+
+
+def test_db_dir_saved_to_conn(tmp_path):
+    client, registry, _ = _client_with_recording(tmp_path)
+    base = tmp_path / "base"
+    base.mkdir()
+    r = client.post("/api/env/projects/create",
+                    json=_docker_body(tmp_path, "dockerproject4", db_dir=str(base)))
+    assert r.status_code == 200, r.text
+    p = registry.list()[0]
+    assert p.conn["db_dir"] == str(base)
+
+
+def test_db_dir_empty_dir_accepted(tmp_path):
+    client, _, _ = _client_with_recording(tmp_path)
+    base = tmp_path / "empty-base"
+    base.mkdir()
+    r = client.post("/api/env/projects/create",
+                    json=_docker_body(tmp_path, "dockerproject5", db_dir=str(base)))
+    assert r.status_code == 200, r.text
+
+
+def test_db_dir_remote_docker_host_skips_local_check(tmp_path):
+    client, registry, _ = _client_with_recording(tmp_path)
+    r = client.post("/api/env/projects/create",
+                    json=_docker_body(tmp_path, "dockerproject6",
+                                      conn={"host": "server.example.com"},
+                                      db_dir=r"D:\remote\base"))
+    assert r.status_code == 200, r.text
+    assert registry.list()[0].conn["db_dir"] == r"D:\remote\base"

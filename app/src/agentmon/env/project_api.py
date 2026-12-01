@@ -202,8 +202,8 @@ def build_project_router(store, registry, monitor=None,
         backend = body.get("backend", "local")
         conn = body.get("conn")
 
-        # Валидация code-index/license_dir — до создания Provisioner: для ssh
-        # или некорректных путей не нужно поднимать контейнер/соединение.
+        # Валидация code-index/license_dir/db_dir — до создания Provisioner:
+        # для ssh или некорректных путей не нужно поднимать контейнер/соединение.
         license_server = (body.get("license_server") or "").strip()
         license_dir = (body.get("license_dir") or "").strip() or None
         if license_dir:
@@ -221,6 +221,23 @@ def build_project_router(store, registry, monitor=None,
             else:
                 conn = {**dict(conn or {}), "license_dir": license_dir}
                 body = {**body, "conn": conn}
+
+        # Каталог файловой ИБ на хосте: DockerBackend монтирует его в /db.
+        # Для удалённого демона путь существует на удалённом хосте — локально
+        # его не проверяем (как license_dir).
+        db_dir = (body.get("db_dir") or "").strip() or None
+        if db_dir:
+            if backend != "docker":
+                raise HTTPException(
+                    status_code=400,
+                    detail="db_dir поддерживается только для docker")
+            if (docker_host_from_conn(conn) is None
+                    and not Path(db_dir).is_dir()):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"каталог БД не найден: {db_dir}")
+            conn = {**dict(conn or {}), "db_dir": db_dir}
+            body = {**body, "conn": conn}
 
         ci_raw = body.get("code_index") or {}
         ci_request = None

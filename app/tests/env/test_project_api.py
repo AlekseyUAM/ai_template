@@ -997,6 +997,14 @@ def test_license_dir_rejected_for_local(tmp_path):
     assert "только для docker" in r.json()["detail"]
 
 
+def test_db_dir_rejected_for_local(tmp_path):
+    c, _, _ = make_client(tmp_path)
+    body = _local_body(tmp_path, db_dir=str(tmp_path))
+    r = c.post("/api/env/projects/create", json=body)
+    assert r.status_code == 400
+    assert "только для docker" in r.json()["detail"]
+
+
 # ─── создание с code index ───────────────────────────────────────────────────
 
 def _code_index_selection(project_name="codeproj"):
