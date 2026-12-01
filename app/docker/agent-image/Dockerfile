@@ -47,11 +47,16 @@ RUN apt-get update -o Acquire::ForceIPv4=true -o Acquire::Retries=3 \
 # Claude Code CLI (агент запускается командой `claude` внутри контейнера)
 RUN npm install -g @anthropic-ai/claude-code
 
-# Установить платформу 1С из дистрибутива build-контекста
+# Установить платформу 1С из дистрибутива build-контекста.
+# В дистрибутиве рядом лежат setup-full*.run и all-clients-distr*.run:
+# all-clients не поддерживает компонент server, поэтому предпочитаем setup-full.
 COPY distr.zip /tmp/distr/distr.zip
 RUN set -eux; \
   unzip -q /tmp/distr/distr.zip -d /tmp/distr/unpacked; \
-  run_file="$(find /tmp/distr/unpacked -name '*.run' | head -1)"; \
+  run_file="$(find /tmp/distr/unpacked -name 'setup-full*.run' | head -1)"; \
+  if [ -z "$run_file" ]; then \
+    run_file="$(find /tmp/distr/unpacked -name '*.run' | head -1)"; \
+  fi; \
   chmod +x "$run_file"; \
   "$run_file" --mode unattended --enable-components server,server_admin,client_full,ru; \
   rm -rf /tmp/distr

@@ -28,6 +28,19 @@ def test_runs_unattended_platform_install():
     assert ".run" in t
 
 
+def test_prefers_setup_full_installer():
+    """В дистрибутиве рядом лежат setup-full*.run и all-clients-distr*.run.
+
+    all-clients не содержит компонента server — при выборе «первого .run»
+    установка падает: «Неизвестный компонент server». Dockerfile должен
+    предпочитать setup-full, а общий поиск оставлять фолбэком.
+    """
+    t = _text()
+    assert "setup-full" in t, (
+        "Dockerfile должен выбирать setup-full*.run: all-clients-distr*.run "
+        "не поддерживает --enable-components server")
+
+
 def test_creates_current_symlink():
     assert "/opt/1cv8/current" in _text()
 
