@@ -22,6 +22,7 @@ class BackendRegistry:
                 claude_cmd=claude_cmd,
                 image=(project.conn or {}).get("image") or DEFAULT_IMAGE,
                 license_dir=(project.conn or {}).get("license_dir"),
+                db_dir=(project.conn or {}).get("db_dir"),
                 docker_host=docker_host_from_conn(project.conn),
             )
         )

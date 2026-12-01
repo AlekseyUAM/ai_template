@@ -3056,6 +3056,52 @@ def test_backend_container_spec_license_bind(tmp_path):
     assert f"{lic}:/var/1C/licenses" in joined
 
 
+def test_backend_container_spec_db_bind(tmp_path):
+    fake = FakeRun(routes=[
+        ("docker images -q", 0, "abc\n", ""),
+        ("docker inspect", 1, "", "No such object"),
+    ])
+
+    def fake_spawn(cmd, cwd, env=None):
+        return _FakePty(cmd, cwd)
+
+    db = tmp_path / "file base"
+    db.mkdir()
+    backend = DockerBackend("/workspace", claude_cmd="claude", run=fake,
+                            spawn_fn=fake_spawn, db_dir=str(db))
+    backend.check()
+    cmd = fake.called_with("docker run")[0]
+    assert f"{db}:/db" in cmd, cmd
+
+
+def test_backend_no_db_without_db_dir():
+    fake = FakeRun(routes=[
+        ("docker images -q", 0, "abc\n", ""),
+        ("docker inspect", 1, "", "No such object"),
+    ])
+
+    def fake_spawn(cmd, cwd, env=None):
+        return _FakePty(cmd, cwd)
+
+    backend = DockerBackend("/workspace", claude_cmd="claude", run=fake,
+                            spawn_fn=fake_spawn)
+    backend.check()
+    joined = " ".join(fake.called_with("docker run")[0])
+    assert ":/db" not in joined
+
+
+def test_factory_passes_db_dir_from_conn():
+    from agentmon.backends.factory import BackendRegistry
+    from agentmon.models import Project
+
+    backends = BackendRegistry("claude")
+    project = Project(id=1, name="p", path="/workspace", backend="docker",
+                      conn={"db_dir": r"D:\bases\test"}, claude_cmd=None,
+                      created_at=0.0)
+    backend = backends.get(project)
+    assert r"D:\bases\test:/db" in backend._container._extra_volumes
+
+
 def test_remote_backend_no_host_network():
     fake = FakeRun(routes=[
         ("images -q", 0, "abc\n", ""),

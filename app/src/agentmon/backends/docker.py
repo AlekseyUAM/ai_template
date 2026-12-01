@@ -62,6 +62,8 @@ def _is_container_down(rc: int, stderr: str) -> bool:
 
 DEFAULT_WORKDIR = "/workspace"
 DEFAULT_PLATFORM_DIR = "/opt/1cv8/current"
+#: Куда монтируется каталог файловой ИБ, заданный в проекте (conn["db_dir"]).
+DB_MOUNT = "/db"
 DEFAULT_RETRY_SECONDS = 10.0
 
 
@@ -1011,6 +1013,7 @@ class DockerBackend(Backend):
         home: str | None = None,
         docker_host: str | None = None,
         license_dir: str | None = None,
+        db_dir: str | None = None,
     ):
         name = container_name(project_path)
         volume = f"{name}-work"
@@ -1018,6 +1021,9 @@ class DockerBackend(Backend):
         extra_volumes = [f"{name}-codeindex:/code-index"]
         if license_dir:
             extra_volumes.append(f"{license_dir}:/var/1C/licenses")
+        if db_dir:
+            # Каталог файловой ИБ с хоста: клиент 1С в контейнере видит его как /db.
+            extra_volumes.append(f"{db_dir}:{DB_MOUNT}")
         extra_run_args = []
         add_hosts = ["host.docker.internal:host-gateway"]
         if (os.name == "posix" and sys.platform.startswith("linux")
