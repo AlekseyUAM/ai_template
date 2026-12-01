@@ -100,7 +100,9 @@ def _parse_connection(db_kind: str, connection: str) -> dict:
     if db_kind == "file":
         path = conn
         if "=" in conn and conn.split("=", 1)[0].strip().lower() == "file":
-            path = conn.split("=", 1)[1].strip().strip('"')
+            path = conn.split("=", 1)[1]
+        # File="<путь>"; — терминатор ; не часть пути.
+        path = path.strip().rstrip(";").strip().strip('"').strip()
         return {"type": "file", "path": path}
     # серверная: формат Srvr=...;Ref=... или server/base
     srvr = ref = ""

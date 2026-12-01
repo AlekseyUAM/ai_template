@@ -57,6 +57,14 @@ def test_unknown_kind_is_error(tmp_path):
         platform_dump.build_dump_command(cfg(tmp_path), "xml")
 
 
+def test_file_connection_strips_trailing_semicolon(tmp_path):
+    """File="/db"; → /F /db, иначе 1С ищет каталог с именем «db;»."""
+    c = cfg(tmp_path)
+    c.db_connection = 'File="/db";'
+    args = platform_dump.build_dump_command(c, "cf")
+    assert args[2:4] == ["/F", "/db"], args
+
+
 # ---------------------------------------------------------------------------
 # dump — успешный первый запуск
 # ---------------------------------------------------------------------------

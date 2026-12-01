@@ -119,10 +119,12 @@ def _designer_db_arg(db_kind: str, connection: str) -> tuple[str, str]:
             return ("/S", f"{srvr}\\{ref}")
         # уже в виде server\base или server/base
         return ("/S", conn.replace("/", "\\"))
-    # файловая: снять префикс File= при наличии
+    # файловая: снять префикс File= при наличии.
+    # Стандартная запись 1С — File="<путь>"; — терминатор ; не часть пути.
     path = conn
     if "=" in conn and conn.split("=", 1)[0].strip().lower() == "file":
-        path = conn.split("=", 1)[1].strip().strip('"')
+        path = conn.split("=", 1)[1]
+    path = path.strip().rstrip(";").strip().strip('"').strip()
     return ("/F", path)
 
 

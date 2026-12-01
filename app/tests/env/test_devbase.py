@@ -135,6 +135,14 @@ def test_write_devbase_file_strips_prefix_and_credentials(tmp_path):
     assert data["user"] == "Администратор" and data["password"] == "pwd"
 
 
+def test_write_devbase_file_strips_trailing_semicolon(tmp_path):
+    """Стандартная запись 1С: File="/db"; — терминатор ; не часть пути."""
+    devbase.write_devbase(
+        LocalProvisioner(), cfg(tmp_path, kind="file", conn='File="/db";'))
+    data = json.loads((tmp_path / ".1c-devbase.json").read_text(encoding="utf-8"))
+    assert data["connection"] == {"type": "file", "path": "/db"}
+
+
 def test_platform_path_dir_without_binary(tmp_path):
     from agentmon.env.config_schema import EnvConfig, SCHEMA_VERSION
     c = EnvConfig(
