@@ -222,6 +222,8 @@ def test_html_has_db_dir_field():
     h = _html()
     assert 'id="dbDir"' in h
     assert 'id="dbDirField"' in h
+    assert "нужна лицензия" in h, (
+        "подсказка поля БД должна напоминать о лицензии 1С в контейнере")
 
 
 def test_js_sends_db_dir_and_hides_for_non_docker():
