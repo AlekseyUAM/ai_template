@@ -133,6 +133,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     // host.docker.internal; иначе localhost укажет внутрь контейнера.
     const dbDockerHint = document.getElementById("dbDockerHint");
     if (dbDockerHint) dbDockerHint.style.display = inContainer ? "block" : "none";
+    // Файловая ИБ: каталог с хоста монтируется в контейнер как /db,
+    // в строке подключения указывается контейнерный путь (File=/db;).
+    const dbDirField = document.getElementById("dbDirField");
+    if (dbDirField) dbDirField.hidden = !inContainer;
     // При переключении на docker предзаполняем пустые поля path и platformDir
     // разумными дефолтами для контейнера. Делаем это только здесь (при смене
     // бэкенда), не при каждом вводе, чтобы не затирать уже введённые значения.
@@ -613,6 +617,9 @@ async function createProject() {
   if (body.backend === "docker") {
     const license = document.getElementById("licenseDir").value.trim();
     body.license_dir = license || null;
+    body.db_dir = document.getElementById("dbDir").value.trim() || null;
+  } else {
+    body.db_dir = null;
   }
 
   const logElem = document.getElementById("createLog");

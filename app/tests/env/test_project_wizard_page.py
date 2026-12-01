@@ -218,6 +218,19 @@ def test_html_has_code_index_controls():
     assert 'id="licenseDir"' in h
 
 
+def test_html_has_db_dir_field():
+    h = _html()
+    assert 'id="dbDir"' in h
+    assert 'id="dbDirField"' in h
+
+
+def test_js_sends_db_dir_and_hides_for_non_docker():
+    js = _js()
+    assert "db_dir" in js
+    assert "File=/db" in js
+    assert 'backend === "docker"' in js
+
+
 def test_js_sends_code_index_and_license_dir():
     js = _js()
     assert "code_index:" in js and "license_dir" in js

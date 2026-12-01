@@ -284,6 +284,16 @@
           например, <code>Srvr=host.docker.internal;Ref=base</code>
           (localhost указывает внутрь контейнера, а не на хост).
         </p>
+        <div class="field-group" id="dbDirField" hidden style="margin-top:12px;">
+          <label>
+            <span class="label-text">Каталог БД на хосте (Docker)</span>
+            <input id="dbDir" type="text" placeholder="D:\bases\test">
+          </label>
+          <p class="mcp-hint">
+            Монтируется в контейнер как <code>/db</code>. В строке подключения
+            укажите <code>File=/db;</code> (или <code>File=/db/&lt;подкаталог&gt;;</code>).
+          </p>
+        </div>
         <div class="grid2">
           <label>
             <span class="label-text">Пользователь</span>
