@@ -56,6 +56,7 @@ from playwright.sync_api import expect  # noqa: E402
 
 from agentmon.backends.docker import (  # noqa: E402
     DEFAULT_PLATFORM_DIR, DEFAULT_WORKDIR, container_name)
+from agentmon.env.project_checks import infer_db_kind  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT_MD = ROOT / "tmp" / "project_docker.md"
@@ -175,6 +176,7 @@ def parse_project_md(path: Path) -> dict:
         "db_connection": fields["СтрокаПодключения"],
         "db_user": fields["Пользователь"],
         "db_password": fields.get("Пароль", ""),
+        "db_dir": (fields.get("КаталогБД") or "").strip(),
         "code_index": _yes(fields.get("code_index", "")),
         "mcp_names": _split_list(fields.get("MCP", "")),
         "dump_cf": _yes(fields.get("ВыгрузитьCF", "")),
@@ -337,6 +339,13 @@ def _fill_wizard(page, spec: dict, cards: list[dict], image: dict) -> dict:
     page.fill("#dbUser", spec["db_user"])
     page.fill("#dbPassword", spec["db_password"])
 
+    # Файловая ИБ: каталог на хосте монтируется в контейнер как /db.
+    if spec["db_dir"]:
+        expect(page.locator("#dbDirField")).to_be_visible()
+        page.fill("#dbDir", spec["db_dir"])
+    else:
+        expect(page.locator("#dbDirField")).to_be_hidden()
+
     # Версия платформы определяет тег образа: change запускает check-image.
     with page.expect_response(
             lambda resp: "/api/env/projects/check-image" in resp.url
@@ -382,6 +391,8 @@ def _fill_wizard(page, spec: dict, cards: list[dict], image: dict) -> dict:
         "#dbUser": spec["db_user"],
         "#dbPassword": spec["db_password"],
     }
+    if spec["db_dir"]:
+        expected_inputs["#dbDir"] = spec["db_dir"]
     for selector, value in expected_inputs.items():
         assert page.input_value(selector) == value, (
             f"{selector}: {page.input_value(selector)!r} != {value!r}")
@@ -443,6 +454,7 @@ def _assert_create_body(body: dict, spec: dict, cards: list[dict],
     assert body.get("conn") == {}, body.get("conn")
     assert body.get("license_dir") == (spec["license_dir"] or None), (
         body.get("license_dir"))
+    assert body.get("db_dir") == (spec["db_dir"] or None), body.get("db_dir")
     # Мастер шлёт id из справочника строками (String(m.id)).
     assert body.get("mcp_ids") == [str(card["id"]) for card in cards], (
         body.get("mcp_ids"))
@@ -492,7 +504,10 @@ def _assert_project_api(api: Api, spec: dict) -> dict:
     assert project.get("platform_dir") == spec["platform_dir"]
     assert project.get("platform_version") == spec["platform_version"]
     assert project.get("db_connection") == spec["db_connection"]
-    assert project.get("db_kind") == "server", project.get("db_kind")
+    # Тип базы выводится из строки подключения: Srvr/Ref — server,
+    # File/путь — file (docker-проект может работать с файловой ИБ через /db).
+    assert project.get("db_kind") == infer_db_kind(spec["db_connection"]), (
+        project.get("db_kind"))
     assert (project.get("env_version") or "").strip() == _template_version(), (
         project.get("env_version"))
     return project
@@ -538,6 +553,15 @@ def _assert_container_files(spec: dict, cards: list[dict],
     container = container_name(spec["path"])
     _await_container(container)
     base = spec["path"]
+
+    # Файловая ИБ: каталог хоста смонтирован в /db и виден клиенту 1С.
+    if spec["db_dir"]:
+        result = _exec(container, "test", "-d", "/db", check=False)
+        assert result.returncode == 0, "нет /db в контейнере — mount не применён"
+        found = _exec(
+            container, "sh", "-c",
+            "find /db -maxdepth 2 -name 1Cv8.1CD | head -n 1").stdout.strip()
+        assert found, "в /db нет файловой ИБ 1Cv8.1CD"
 
     version = _exec_cat(container, f"{base}/.claude/VERSION").strip()
     assert version == _template_version()
