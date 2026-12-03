@@ -48,6 +48,8 @@ pytestmark = pytest.mark.e2e
 sync_api = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
+from agentmon.env.project_checks import infer_db_kind  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT_ENV = ROOT / "tmp" / "project.env"
 BASE_URL = os.environ.get("AGENTMON_URL", "http://127.0.0.1:8765").rstrip("/")
@@ -402,7 +404,10 @@ def _assert_project_api(api: Api, spec: dict) -> dict:
     assert project.get("platform_dir") == spec["platform_dir"]
     assert project.get("platform_version") == spec["platform_version"]
     assert project.get("db_connection") == spec["db_connection"]
-    assert project.get("db_kind") == "server", project.get("db_kind")
+    # Тип базы выводится из строки подключения: Srvr/Ref — server,
+    # File/путь — file (local-проект может работать с файловой ИБ).
+    assert project.get("db_kind") == infer_db_kind(spec["db_connection"]), (
+        project.get("db_kind"))
     assert (project.get("env_version") or "").strip() == _template_version(), (
         project.get("env_version"))
     return project
