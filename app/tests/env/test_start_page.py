@@ -110,3 +110,13 @@ def test_start_js_has_collapsible_projects_and_stack_controls(tmp_path):
     assert "Продолжительность" in js
     # перетаскивание только для planned-задач
     assert 'draggable="${planned}"' in js
+
+
+def test_start_js_syncs_all_projects(tmp_path):
+    client = _client(tmp_path)
+    js = client.get("/static/start.js").text
+    assert "async function syncProjects" in js
+    assert "/api/env/tree" in js
+    assert "data.projects" in js
+    assert "setInterval(syncProjects, 5 * 60 * 1000)" in js
+    assert "syncProjects();" in js          # вызов при загрузке страницы

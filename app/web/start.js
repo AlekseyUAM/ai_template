@@ -739,23 +739,20 @@ async function removeStackItem(stackId, itemId) {
   }
 }
 
-// Раз в 5 минут подтягиваем task.json → БД для проектов с задачами в running-стеках
-async function syncRunningProjects() {
+// Раз в 5 минут и при загрузке подтягиваем task.json → БД по всем проектам:
+// ручной прогон идёт вне стека, иначе монитор показывал бы planned.
+async function syncProjects() {
   try {
-    const r = await fetch("/api/env/stacks");
+    const r = await fetch("/api/env/tree");
     if (!r.ok) return;
     const data = await r.json();
-    const pids = new Set();
-    (data.stacks || []).forEach(st => {
-      if (st.status === "running") (st.items || []).forEach(it => pids.add(it.project_id));
-    });
-    for (const pid of pids) {
-      await fetch(`/api/env/projects/${pid}/refresh`, { method: "POST" });
+    for (const proj of data.projects || []) {
+      await fetch(`/api/env/projects/${proj.id}/refresh`, { method: "POST" });
     }
     await renderTree();
     await renderStacks();
   } catch (e) {
-    console.error("sync running projects error", e);
+    console.error("sync projects error", e);
   }
 }
 
@@ -764,6 +761,7 @@ document.addEventListener("DOMContentLoaded", () => {
   loadVersion();
   renderTree();
   renderStacks();
+  syncProjects();
 
   // Автообновление дерева и стеков
   setInterval(() => {
@@ -772,7 +770,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }, REFRESH_INTERVAL_MS);
 
   // Синхронизация task.json → БД раз в 5 минут
-  setInterval(syncRunningProjects, 5 * 60 * 1000);
+  setInterval(syncProjects, 5 * 60 * 1000);
 
   // Обработчики кнопок создания
   const btnCreateStack = document.getElementById("btn-create-stack");
