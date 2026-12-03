@@ -13,6 +13,10 @@ This holds the content of the Claude agent environment that is deployed into the
   - `bsl_nudge.py` - hints when editing BSL;
   - `route_to_checklists.py` - UserPromptSubmit hook: enables single-agent mode and
     lists the task's enabled stages as checklists (respecting `TASK_STAGE`);
+  - `gate_approve.py` + `gate_phrases.py` - UserPromptSubmit hook: confirms a
+    gate in a manually run session by the exact phrase `Одобряю` (or
+    `Подтверждаю гейт` / `Approve gate`) and writes `approved: true` via
+    `task_status.py`; silent in stage-scoped mode (`TASK_STAGE`);
   - `stage_checklist.py` - PostToolUse hook: after
     `task_status.py ... <stage> running` it injects the full stage checklist into
     context, so the checklist is fresh at the stage boundary instead of relying on a
