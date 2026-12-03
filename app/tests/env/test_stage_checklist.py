@@ -81,6 +81,19 @@ def test_double_hash_task_folder(tmp_path):
     assert "REGISTER-RULE" in text
 
 
+def test_alphanumeric_task_folder(tmp_path):
+    """identifier="#pwe2e-..." → каталог task##pwe2e-...: чеклист доходит."""
+    m = _load()
+    root = _project(tmp_path)
+    (root / "tasks" / "task#100001").rename(
+        root / "tasks" / "task##pwe2e-261203-114342")
+    text = _context(m.build_output(_event(
+        root, "python .claude/tools/task_status.py "
+              "tasks/task##pwe2e-261203-114342 develop running")))
+    assert 'Stage "develop" started' in text
+    assert "REGISTER-RULE" in text
+
+
 def test_ignores_done(tmp_path):
     m = _load()
     root = _project(tmp_path)

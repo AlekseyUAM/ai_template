@@ -44,8 +44,17 @@ def test_single_agent_rule_documents_gates():
     assert "## Gates" in text
     assert "gate: true" in text
     assert "awaiting_user" in text
-    assert "Stop the run" in text
-    assert "do not `approve`" in text
+    assert "Stop the turn" in text
+    assert "Одобряю" in text
+    assert "Do not treat arbitrary user" in text
+    assert "Never call `approve`" in text
+
+
+def test_user_feedback_rule_covers_manual_gate_feedback():
+    text = (RULES / "user-feedback.md").read_text(encoding="utf-8")
+    assert "manually run session" in text
+    assert "USER_FEEDBACK.md" in text
+    assert "append-only" in text
 
 
 def test_long_operations_are_synchronous():

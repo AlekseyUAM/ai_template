@@ -6,14 +6,11 @@ handoff to subagents: everything is done by the main thread.
 """
 import json
 import os
-import re
 import sys
 from pathlib import Path
 
-# The path separator depends on the OS: a Windows user types `tasks\task#`.
-# task##001 — каталог задачи с identifier="#001": task_folder_name клеит
-# "task#" + identifier, поэтому решёток может быть две.
-_TASK_PROMPT_RE = re.compile(r"tasks[\\/](task#+\d+)", re.IGNORECASE)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gate_phrases import parse_approval, task_folders
 
 
 def _task_data(task_dir: Path) -> dict:
@@ -54,10 +51,12 @@ def build_output(event: dict) -> dict:
     prompt = event.get("prompt")
     if not isinstance(prompt, str):
         return {}
-    match = _TASK_PROMPT_RE.search(prompt)
-    if not match:
+    if parse_approval(prompt)[0]:
         return {}
-    folder = match.group(1)
+    folders = task_folders(prompt)
+    if not folders:
+        return {}
+    folder = folders[0]
     raw_cwd = event.get("cwd")
     root = Path(raw_cwd) if isinstance(raw_cwd, str) and raw_cwd else Path.cwd()
     stage_filter = (os.environ.get("TASK_STAGE") or "").strip()
@@ -96,9 +95,11 @@ def build_output(event: dict) -> dict:
     ]
     if _has_gates(root / "tasks" / folder):
         parts.append(
-            "Gates: after a stage with gate: true is done, STOP the run - the user "
-            "confirms in the monitor/Telegram and the app writes approved; never "
-            "call approve or edit approved yourself.")
+            "Gates: after a stage with gate: true is done, STOP the turn - in a manual "
+            "session the user confirms in the chat with the exact phrase «Одобряю» "
+            "(the gate hook writes approved and tells you to continue); in an autonomous "
+            "run the user confirms in the monitor/Telegram. Never call approve or edit "
+            "approved yourself.")
     parts += [
         f"Work per tasks/{folder}/TASK.md, changes - in src/cf/**; `.claude/**` - "
         "tools and checklists, read only, do not modify.",

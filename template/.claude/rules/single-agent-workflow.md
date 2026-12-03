@@ -33,22 +33,29 @@ query valid and do not loop.
    and after completion - `... <этап> done --files <файлы>`.
 
 ## Gates
-A stage may have `gate: true` - the user must confirm it before the next enabled stage
-starts. `gate`/`approved` belong to the task wizard and the application; never change
-them yourself.
+A stage may have `gate: true` - the user must confirm it before the next enabled stage starts.
+`gate`/`approved` belong to the task wizard and the application; never change them yourself.
 
 Whole-task mode (no `TASK_STAGE`):
 1. Complete the gated stage as usual and mark it `done`.
-2. **Stop the run.** Do not move the next stage to `running` and do not `approve`
-   (neither via the tool nor by editing `task.json`): the task must go to
-   `awaiting_user` so the monitor shows the gate and Telegram sends the confirmation
-   request. Waiting for the user is the whole point of the gate.
-3. Reply with the finished stage and its artifact - the user reviews the result and
-   confirms in the monitor or Telegram.
-4. The application writes `approved: true` and starts a new run. In it continue from
-   the first enabled stage that is not `done`; completed stages are not repeated.
-5. If `task_status.py` refuses to start the next stage with a "гейт не пройден" error,
-   that is the gate, not an obstacle to work around: stop and end the run.
+2. **Stop the turn.** Do not move the next stage to `running`. The task is now
+   `awaiting_user`: tell the user the gate is waiting and how to confirm:
+   - manual session (the user is in the chat): reply with the exact phrase `Одобряю`
+     (or `Подтверждаю гейт` / `Approve gate`); the gate hook writes `approved: true` and
+     returns the continuation instruction;
+   - autonomous run: confirm in the monitor or Telegram; the application writes
+     `approved: true` and starts a new run.
+3. Never call `approve` and never edit `approved` yourself. Do not treat arbitrary user
+   text ("continue", "ok", a question) as approval: only the gate hook's confirmation or
+   `approved: true` already in `task.json` counts.
+4. If the gate hook confirmed the gate or `task.json` already has `approved: true`,
+   continue from the first enabled stage that is not `done`; completed stages are not
+   repeated.
+5. If the user asks for changes, return the gated stage to `pending`
+   (`task_status.py ... <stage> pending`), append the feedback to `USER_FEEDBACK.md` and
+   redo the stage. Do not start the next stage.
+6. If `task_status.py` refuses to start the next stage with a "гейт не пройден" error,
+   that is the gate, not an obstacle to work around: stop and wait for the user.
 
 Stage-scoped mode (`TASK_STAGE` is set): the runner starts one stage per process and
 handles gates itself; complete your stage and stop as usual.

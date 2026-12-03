@@ -93,8 +93,9 @@ def test_gate_reminder_only_when_task_has_gates(tmp_path):
         {"prompt": "Выполни задачу tasks/task#100001 ...", "cwd": str(root)})
     context = out["hookSpecificOutput"]["additionalContext"]
     assert "Gates:" in context
-    assert "STOP the run" in context
-    assert "never call approve" in context
+    assert "STOP the turn" in context
+    assert "Одобряю" in context
+    assert "never call approve" in context.lower()
 
 
 def test_double_hash_task_folder(tmp_path):
@@ -112,6 +113,29 @@ def test_double_hash_task_folder(tmp_path):
     context = out["hookSpecificOutput"]["additionalContext"]
     assert ".claude/checklists/analyst.md" in context
     assert "Gates:" in context
+
+
+def test_alphanumeric_task_folder(tmp_path):
+    """identifier="#pwe2e-..." → каталог task##pwe2e-...: чеклисты и гейт доходят."""
+    m = _load()
+    root = _project(tmp_path)
+    _set_first_stage_gate(root)
+    (root / "tasks" / "task#100001").rename(
+        root / "tasks" / "task##pwe2e-261203-114342")
+    out = m.build_output({
+        "prompt": ("Выполни задачу tasks/task##pwe2e-261203-114342 "
+                   "по этапам из её task.json."),
+        "cwd": str(root)})
+    context = out["hookSpecificOutput"]["additionalContext"]
+    assert ".claude/checklists/analyst.md" in context
+    assert "Gates:" in context
+
+
+def test_approval_phrase_is_not_task_routing(tmp_path):
+    m = _load()
+    root = _project(tmp_path)
+    _set_first_stage_gate(root)
+    assert m.build_output({"prompt": "Одобряю", "cwd": str(root)}) == {}
 
 
 def test_windows_task_prompt_routes_to_checklists(tmp_path):

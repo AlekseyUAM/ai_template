@@ -505,6 +505,8 @@ def test_gate_error_tells_to_stop_not_self_approve(tmp_path):
     msg = str(exc.value)
     assert "гейт не пройден" in msg            # контракт для человека
     assert "останов" in msg.lower()
+    assert "Одобряю" in msg                    # ручной путь подтверждения
+    assert "монитор" in msg.lower()            # автономный путь
     assert "не вызывайте approve" in msg.lower()
     assert "<task_dir>" not in msg             # нет готовой команды approve
 

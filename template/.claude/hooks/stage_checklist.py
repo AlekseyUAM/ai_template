@@ -19,6 +19,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gate_phrases import task_folders
+
 for _stream in (sys.stdin, sys.stdout, sys.stderr):
     try:
         _stream.reconfigure(encoding="utf-8", errors="replace")
@@ -29,9 +32,6 @@ MAX_CHARS = 40000
 _SINGLE_AGENT_RULE = Path(".claude") / "rules" / "single-agent-workflow.md"
 _STAGE_STATUS_RE = re.compile(
     r"task_status\.py\s+\S+\s+(\w+)\s+running\b")
-# task##001 — каталог задачи с identifier="#001": task_folder_name клеит
-# "task#" + identifier, поэтому решёток может быть две.
-_TASK_FOLDER_RE = re.compile(r"tasks[\\/](task#+\d+)", re.IGNORECASE)
 
 
 def _project_root(event: dict, override: Path | None) -> Path | None:
@@ -107,7 +107,7 @@ def build_output(event: dict, project_root: Path | None = None) -> dict:
         return {}
     stage_name = stages[-1]
 
-    folders = _TASK_FOLDER_RE.findall(command)
+    folders = task_folders(command)
     if not folders:
         return {}
     folder = folders[-1]

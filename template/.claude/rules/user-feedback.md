@@ -15,3 +15,7 @@ stage:
 3. In the stage artifact briefly note which feedback was taken into account.
 
 The file is maintained by the application (append-only). Do not delete or rewrite it yourself.
+
+In a manually run session, gate feedback is typed in the chat. Before redoing the
+gated stage, append the user's note to `USER_FEEDBACK.md` (append-only - never
+rewrite or delete existing content) and return the stage to `pending`.
