@@ -63,13 +63,12 @@ def test_update_leaves_readme_untouched(prov, tmp_path):
     assert not (tmp_path / "README.md.bak").exists()
 
 
-def test_update_backs_up_claude_md(prov, tmp_path):
+def test_update_overwrites_claude_md_without_bak(prov, tmp_path):
     content.deploy_content(prov, cfg(tmp_path, []), update=False)
     md = tmp_path / "CLAUDE.md"
     md.write_text("моя правка\n", encoding="utf-8")
     content.deploy_content(prov, cfg(tmp_path, []), update=True)
-    bak = md.with_name("CLAUDE.md.bak")
-    assert bak.exists() and "моя правка" in bak.read_text(encoding="utf-8")
+    assert not md.with_name("CLAUDE.md.bak").exists()
     assert "Single-agent" in md.read_text(encoding="utf-8")
 
 
@@ -270,12 +269,14 @@ def test_deploy_pins_vscode_interpreter(prov, tmp_path):
     assert data["python.defaultInterpreterPath"] == content.venv_python(prov, str(tmp_path))
 
 
-def test_vscode_settings_preserved_on_update(prov, tmp_path):
+def test_vscode_settings_overwritten_without_bak(prov, tmp_path):
     content.deploy_content(prov, cfg(tmp_path, []), update=False)
     vs = tmp_path / ".vscode" / "settings.json"
     vs.write_text('{"python.defaultInterpreterPath": "/custom/python"}\n', encoding="utf-8")
     content.deploy_content(prov, cfg(tmp_path, []), update=True)
-    assert (tmp_path / ".vscode" / "settings.json.bak").exists()
+    assert not vs.with_name("settings.json.bak").exists()
+    data = json.loads(vs.read_text(encoding="utf-8"))
+    assert data["python.defaultInterpreterPath"] == content.venv_python(prov, str(tmp_path))
 
 
 def test_deploy_does_not_create_venv(prov, tmp_path):
@@ -373,8 +374,8 @@ def test_provision_venv_warns_on_pip_failure(tmp_path):
     assert msg and "setup-venv.py" in msg
 
 
-def test_update_backs_up_overwritten_template_file(tmp_path):
-    """Правка пользователя в .claude не исчезает бесследно при update-env."""
+def test_update_overwrites_template_file_without_bak(tmp_path):
+    """Ручная правка в .claude при update-env перезаписывается без .bak."""
     from agentmon.env.content import deploy_content
     from agentmon.env.config_schema import EnvConfig, SCHEMA_VERSION
 
@@ -392,8 +393,7 @@ def test_update_backs_up_overwritten_template_file(tmp_path):
 
     deploy_content(LocalProvisioner(), cfg, update=True)
 
-    bak = skill.with_name("SKILL.md.bak")
-    assert bak.exists() and "моя правка" in bak.read_text(encoding="utf-8")
+    assert not skill.with_name("SKILL.md.bak").exists()
     assert skill.read_text(encoding="utf-8") != "моя правка\n"
 
 

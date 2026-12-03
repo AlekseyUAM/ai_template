@@ -2,7 +2,6 @@ import json
 import re
 from pathlib import Path
 
-from .scaffold import write_preserving
 from .mcp_catalog import _server_name, mcp_name_overrides
 
 # Шаблон разворачиваемого окружения лежит в корне репозитория (template/).
@@ -82,8 +81,8 @@ _GUARD_MAX_DENIES = 2
 def _is_special(rel: Path) -> bool:
     """Файлы шаблона, которые разворачиваются не копией, а отдельно.
 
-    README, CLAUDE.md и settings.json пишутся через write_preserving
-    (с бэкапом при обновлении), settings.json — ещё и с подстановкой пути venv.
+    README, CLAUDE.md и settings.json пишутся отдельно; settings.json — ещё и с
+    подстановкой пути venv.
     """
     parts = rel.parts
     return (
@@ -208,8 +207,7 @@ def _inject_guard_hook(settings_text: str, py_cmd: str) -> str:
 
 def _render_settings() -> str:
     # settings.json — часть шаблона (template/.claude/settings.json): единственный
-    # источник истины. Читаем его дословно, но пишем через write_preserving
-    # (с бэкапом при обновлении), т.к. файл принадлежит проекту и мог быть изменён.
+    # источник истины. Читаем его дословно; на цели он перезаписывается.
     return (CONTENT_DIR / "settings.json").read_text(encoding="utf-8")
 
 
@@ -218,9 +216,9 @@ def _render_template_texts(prov, claude_dir, overrides, *,
     """Подставляет имена MCP и рендерит условные блоки — пишем на цель.
 
     Обходим текстовые файлы шаблона .claude на мониторе; меняем и пишем на цель
-    только изменившиеся. settings.json пропускаем: он пишется через
-    write_preserving. При записи применяется и подстановка интерпретатора .venv:
-    файлы с условными блоками (query-analyze) содержат вызовы `python …`.
+    только изменившиеся. settings.json пропускаем: он пишется отдельно.
+    При записи применяется и подстановка интерпретатора .venv: файлы с
+    условными блоками (query-analyze) содержат вызовы `python …`.
     """
     for src in sorted(CONTENT_DIR.rglob("*")):
         if not src.is_file():
@@ -247,12 +245,10 @@ def _render_template_texts(prov, claude_dir, overrides, *,
 
 
 def _render_claude_md(prov, project_dir, overrides, *,
-                      conditions: dict[str, bool], py_cmd: str,
-                      update: bool) -> None:
+                      conditions: dict[str, bool], py_cmd: str) -> None:
     """Рендерит корневой CLAUDE.md шаблона (single-agent протокол).
 
-    Файл принадлежит проекту: на обновлении сохраняем прежнюю версию в .bak
-    и не теряем ручные правки пользователя.
+    Файл принадлежит проекту и перезаписывается при обновлении.
     """
     src = TEMPLATE_DIR / "CLAUDE.md"
     if not src.is_file():
@@ -262,7 +258,7 @@ def _render_claude_md(prov, project_dir, overrides, *,
     for placeholder, actual in overrides.items():
         text = text.replace(placeholder, actual)
     text = _rewrite_python_text(text, py_cmd)
-    write_preserving(prov, f"{project_dir}/CLAUDE.md", text, update=update)
+    prov.write_text(f"{project_dir}/CLAUDE.md", text)
 
 
 def venv_python(prov, project_dir) -> str:
@@ -284,12 +280,11 @@ def _py_cmd(prov, project_dir) -> str:
     return '"' + _shell_path(prov.venv_python(project_dir)) + '"'
 
 
-def _deploy_vscode(prov, project_dir, *, update: bool) -> None:
+def _deploy_vscode(prov, project_dir) -> None:
     content = json.dumps(
         {"python.defaultInterpreterPath": prov.venv_python(project_dir)},
         ensure_ascii=False, indent=2) + "\n"
-    write_preserving(prov, f"{project_dir}/.vscode/settings.json",
-                     content, update=update)
+    prov.write_text(f"{project_dir}/.vscode/settings.json", content)
 
 
 def _rewrite_python_text(text: str, py_cmd: str) -> str:
@@ -365,10 +360,7 @@ def provision_venv(prov, config, *, update: bool) -> str | None:
 def deploy_content(prov, config, *, update: bool) -> None:
     project_dir = config.project_dir
     claude = f"{project_dir}/.claude"
-    # backup=True: обновление не должно молча стирать правки пользователя в
-    # .claude/checklists|skills|rules|hooks|tools — прежняя версия остаётся в .bak.
-    prov.put_tree(str(TEMPLATE_DIR), project_dir, skip=_is_special,
-                  backup=update)
+    prov.put_tree(str(TEMPLATE_DIR), project_dir, skip=_is_special)
     # Имя проекта → alias репозитория code-index в подсказках исполнителю: берётся из
     # записи проекта, стабильно, поэтому подставляем ВСЕГДА. Имена MCP берём из
     # карточки проекта и на обновлении — иначе хук останется с прежним именем
@@ -393,16 +385,16 @@ def deploy_content(prov, config, *, update: bool) -> None:
                     _guard_config_text(config.mcp))
     if _guard_entries(config.mcp):
         settings = _inject_guard_hook(settings, _py_cmd(prov, project_dir))
-    write_preserving(prov, f"{claude}/settings.json", settings, update=update)
+    prov.write_text(f"{claude}/settings.json", settings)
     # _rewrite_python_invocations проходит ВСЕ *.md, включая неизменённые;
     # _render_template_texts пишет только изменённые. Не удалять этот проход.
     _rewrite_python_invocations(prov, claude, _py_cmd(prov, project_dir))
-    _deploy_vscode(prov, project_dir, update=update)
+    _deploy_vscode(prov, project_dir)
     if not update:
-        write_preserving(prov, f"{project_dir}/README.md",
-                         _project_readme(config.project_name), update=update)
+        prov.write_text(f"{project_dir}/README.md",
+                        _project_readme(config.project_name))
     _render_claude_md(prov, project_dir, subs, conditions=conditions,
-                      py_cmd=_py_cmd(prov, project_dir), update=update)
+                      py_cmd=_py_cmd(prov, project_dir))
     _render_template_texts(prov, claude, subs, conditions=conditions,
                            py_cmd=_py_cmd(prov, project_dir))
     from .nethasp import deploy_nethasp

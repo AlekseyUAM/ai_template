@@ -17,12 +17,6 @@ def write_json(prov, path, data) -> None:
         path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
-def write_preserving(prov, path, content, *, update: bool) -> None:
-    if update and prov.exists(path):
-        prov.write_text(path + ".bak", prov.read_text(path))
-    prov.write_text(path, content)
-
-
 def write_env_files(prov, config, *, update: bool) -> None:
     # Пишем только .mcp.json в корень проекта (docker-compose.mcp.yml не нужен:
     # контейнеры MCP поднимаются со страницы «MCP-серверы»).
