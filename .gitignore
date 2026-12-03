@@ -32,3 +32,7 @@ logs/
 # Рантайм монитора: журналы detached-прогонов, создания проектов и копии
 # отчётов для VS Code (в т.ч. app/agentmon-runs при AGENTMON_DB=app/agentmon.db).
 agentmon-runs/
+# Локальные данные e2e-прогонов (шаблоны — *.example рядом).
+/app/tests/web/e2e-data/project.env
+/app/tests/web/e2e-data/project_docker.env
+/app/tests/web/e2e-data/test.md
