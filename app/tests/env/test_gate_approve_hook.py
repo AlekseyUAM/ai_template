@@ -43,6 +43,7 @@ def test_parse_approval_rejects_extra_text():
     m = _load("gate_phrases")
     assert m.parse_approval("Одобряю, но поправь раздел") == (False, None)
     assert m.parse_approval("Одобряю?") == (False, None)
+    assert m.parse_approval("Одобряю tasks/task#1?") == (False, None)
     assert m.parse_approval("продолжай") == (False, None)
     assert m.parse_approval("я одобряю гейт") == (False, None)
     assert m.parse_approval("Одобряю tasks/task#1 и ещё") == (False, None)

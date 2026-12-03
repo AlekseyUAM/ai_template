@@ -70,6 +70,8 @@ def parse_approval(prompt: object) -> tuple[bool, str | None]:
     if match is None:
         return False, None
     rest = match.group(1).strip().rstrip(".,;:!").strip()
+    if rest.endswith("?"):          # a question is never an approval
+        return False, None
     if not rest:
         return True, None
     path = _PATH_RE.match(rest)
